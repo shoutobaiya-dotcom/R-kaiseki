@@ -17,9 +17,11 @@ jobs:
         run: |
           mkdir -p app/src/main/assets app/src/main/res/mipmap-xxxhdpi app/src/main/res/mipmap-anydpi-v26 app/src/main/res/values
           cp index.html app/src/main/assets/index.html
-          base64 -d keystore.b64 > app/kaiseki.keystore
-          cp ic_launcher.png app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
-          cp ic_launcher_foreground.png app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png
+          base64 -d keystore.* > app/kaiseki.keystore
+          FG=$(ls -S [0-9]*.png | head -1)
+          LG=$(ls -S [0-9]*.png | tail -1)
+          cp "$FG" app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png
+          cp "$LG" app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
           echo '<?xml version="1.0" encoding="utf-8"?><resources><color name="icon_bg">#272735</color></resources>' > app/src/main/res/values/colors.xml
           echo '<?xml version="1.0" encoding="utf-8"?><adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/icon_bg"/><foreground android:drawable="@mipmap/ic_launcher_foreground"/></adaptive-icon>' > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
       - run: gradle assembleDebug --no-daemon
