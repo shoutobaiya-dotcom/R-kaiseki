@@ -3,15 +3,17 @@ package jp.kaiseki.app;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.IntentSender;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.Toast;
 
 import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions;
@@ -25,6 +27,8 @@ import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.util.ArrayList;
 
 public class MainActivity extends Activity {
@@ -61,10 +65,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void toast(String m) {
-        runOnUiThread(() -> Toast.makeText(this, m, Toast.LENGTH_LONG).show());
-    }
-
     private void js(String code) {
         runOnUiThread(() -> {
             if (ready) web.evaluateJavascript(code, null);
@@ -99,7 +99,6 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req != REQ_SCAN) return;
-        toast("スキャン結果コード: " + res + "（-1が正常）");
         if (res != RESULT_OK || data == null) {
             js("window.onOcrCancel()");
             return;
@@ -112,6 +111,33 @@ public class MainActivity extends Activity {
         Uri uri = r.getPages().get(0).getImageUri();
         js("window.onOcrStart()");
         recognize(uri);
+    }
+
+    private void sendImage(Uri uri) {
+        try {
+            BitmapFactory.Options bo = new BitmapFactory.Options();
+            bo.inJustDecodeBounds = true;
+            InputStream in1 = getContentResolver().openInputStream(uri);
+            BitmapFactory.decodeStream(in1, null, bo);
+            if (in1 != null) in1.close();
+            int ow = bo.outWidth, oh = bo.outHeight;
+            if (ow <= 0 || oh <= 0) return;
+            int ss = 1;
+            while (Math.max(ow, oh) / ss > 2000) ss *= 2;
+            BitmapFactory.Options o2 = new BitmapFactory.Options();
+            o2.inSampleSize = ss;
+            InputStream in2 = getContentResolver().openInputStream(uri);
+            Bitmap bmp = BitmapFactory.decodeStream(in2, null, o2);
+            if (in2 != null) in2.close();
+            if (bmp == null) return;
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            bmp.compress(Bitmap.CompressFormat.JPEG, 80, bos);
+            String d = "data:image/jpeg;base64,"
+                    + Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
+            js("window.onOcrImg(" + JSONObject.quote(d) + "," + ow + "," + oh + ")");
+        } catch (Throwable t) {
+            // 画像が送れなくても、文字認識は続ける
+        }
     }
 
     private void recognize(Uri uri) {
@@ -138,7 +164,7 @@ public class MainActivity extends Activity {
                                     }
                                 }
                             }
-                            toast("文字認識が完了: " + arr.length() + "個");
+                            sendImage(uri);
                             js("window.onOcr(" + JSONObject.quote(arr.toString()) + ")");
                         } catch (Exception e) {
                             err(e.getMessage());
