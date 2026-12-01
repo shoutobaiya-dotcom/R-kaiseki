@@ -10,6 +10,8 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Toast;
 
 import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions;
@@ -23,9 +25,13 @@ import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
+
 public class MainActivity extends Activity {
     private static final int REQ_SCAN = 1001;
     private WebView web;
+    private boolean ready = false;
+    private final ArrayList<String> pending = new ArrayList<>();
 
     @Override
     protected void onCreate(Bundle b) {
@@ -36,6 +42,14 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         web.setWebChromeClient(new WebChromeClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView v, String u) {
+                ready = true;
+                for (String c : pending) web.evaluateJavascript(c, null);
+                pending.clear();
+            }
+        });
         web.addJavascriptInterface(new Bridge(), "AndroidOCR");
         web.loadUrl("file:///android_asset/index.html");
     }
@@ -47,8 +61,15 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void toast(String m) {
+        runOnUiThread(() -> Toast.makeText(this, m, Toast.LENGTH_LONG).show());
+    }
+
     private void js(String code) {
-        runOnUiThread(() -> web.evaluateJavascript(code, null));
+        runOnUiThread(() -> {
+            if (ready) web.evaluateJavascript(code, null);
+            else pending.add(code);
+        });
     }
 
     private void err(String m) {
@@ -78,6 +99,7 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req != REQ_SCAN) return;
+        toast("スキャン結果コード: " + res + "（-1が正常）");
         if (res != RESULT_OK || data == null) {
             js("window.onOcrCancel()");
             return;
@@ -116,6 +138,7 @@ public class MainActivity extends Activity {
                                     }
                                 }
                             }
+                            toast("文字認識が完了: " + arr.length() + "個");
                             js("window.onOcr(" + JSONObject.quote(arr.toString()) + ")");
                         } catch (Exception e) {
                             err(e.getMessage());
