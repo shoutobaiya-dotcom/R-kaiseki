@@ -233,10 +233,13 @@ document.addEventListener('click',e=>{
   if(a==='raw'){sh('<textarea readonly style="height:260px;font-size:13px">'+esc(ocrRaw)+'</textarea><div class="bar"><button data-a="rv">戻る</button></div>');return}
   if(a==='rv'){if(SCAN.length)review();else close();return}
   if(a==='sck'){SCAN[+D.i].on=el.checked;return}
-  if(a==='sap'){const bd=SCAN.filter(r=>r.on&&r.hard>0);if(bd.length&&!confirm('⚠ 読み取りに失敗した項目が含まれています。\n\n'+bd.map(r=>r.room+'：'+r.why.join('、')).join('\n')+'\n\nこのまま反映しますか？'))return;for(const r of SCAN){if(!r.on)continue;const o=day()[r.room]||{};day()[r.room]={plans:r.plans,venue:hasMeal(r)?(r.venue||o.venue||''):'',al:o.al||[],name:r.name,time:o.time||'',memo:o.memo||r.memo||'',g:o.g,started:o.started}}
-    const gm={};for(const r of SCAN){if(!r.on||!r.plans.some(p=>!NO.includes(p.p)))continue;const k=(r.grp&&!/^[\/／]*$/.test(r.grp))?'m:'+r.grp:(r.name?'n:'+r.name:'');if(k)(gm[k]=gm[k]||[]).push(r.room)}
-    for(const k in gm){const rs=gm[k];if(rs.length<2)continue;const d=day(),g='g'+Date.now().toString(36)+rs.length,v=rs.map(n=>d[n].venue).find(Boolean)||'';const al=[...new Set(rs.flatMap(n=>d[n].al||[]))],mm=[...new Set(rs.map(n=>d[n].memo||'').filter(Boolean))].join('\n');rs.forEach(n=>{d[n].g=g;if(v)d[n].venue=v;d[n].al=[...al];d[n].memo=mm})}
-    close();save();render();return}
+  if(a==='sap'){const bd=SCAN.filter(r=>r.on&&r.hard>0);if(bd.length&&!confirm('⚠ 読み取りに失敗した項目が含まれています。\n\n'+bd.map(r=>r.room+'：'+r.why.join('、')).join('\n')+'\n\nこのまま反映しますか？'))return;if(!SCAN.some(r=>r.on)){alert('反映する部屋にチェックが入っていません');return}askDate();return}
+  if(a==='pdok'){const v=($('#pd')||{}).value||'',d=new Date(v+'T00:00:00');if(!/^\d{4}-\d{2}-\d{2}$/.test(v)||isNaN(d)){alert('日付を選んでください');return}
+    const ex=Object.keys(S[v]||{}),ov=SCAN.filter(r=>r.on&&ex.includes(r.room)).length,n=SCAN.filter(r=>r.on).length;
+    if(!confirm(d.getFullYear()+'年'+(d.getMonth()+1)+'月'+d.getDate()+'日（'+'日月火水木金土'[d.getDay()]+'）に'+n+'部屋を反映します。'+(ov?'\n\nこの日は'+ov+'部屋が入力済みで、上書きされます。':'')+'\n\nよろしいですか？'))return;
+    applyScan(v);return}
+  if(a==='rck'){RCK[+D.i]=el.checked;return}
+  if(a==='rcf'){const ex=new Set(),ok=new Set();RG.forEach((x,i)=>x.ids.forEach(id=>(RCK[i]?ok:ex).add(id)));try{SCAN=[];ocrParse(lastRaw,{ex,ok})}catch(e){window.onOcrError(e.message)}return}
   if(a==='go'){view=D.v;if(view==='in')I=null;if(view==='cal'){cm=new Date(cur+'T00:00:00');cm.setDate(1)}}
   else if(a==='d'){cur=shift(cur,+D.n)}
   else if(a==='td'){cur=today}
@@ -283,15 +286,19 @@ async function scan(f){
   }catch(e){sh('<div class="note">読み取れませんでした。明るい場所で表全体が入るように撮り直してください。（'+esc(e.message||e.code||'')+'）</div><div class="bar"><button data-a="x">閉じる</button></div>')}
 }
 function review(){
-  $('#m').innerHTML='<div class="sh" style="max-height:88vh;overflow:auto"><h3>読み取り結果（'+SCAN.length+'件）</h3>'+(SCAN.some(r=>r.bad)?'<div style="background:var(--redbg);color:var(--red);border:2px solid var(--red);border-radius:10px;padding:10px;font-weight:800;margin-bottom:8px">⚠ 読み取りに失敗した項目が'+SCAN.filter(r=>r.bad).length+'件あります。赤枠の行を確認してください。</div>':'')+'<div class="note" style="margin:0 0 8px">赤枠は要確認です。名前はここで直せます。チェックした部屋だけ '+dl(cur)+' に反映します。プランの修正は反映後に号室をタップして行えます。</div>'+SCAN.map((r,i)=>'<div class="add" style="align-items:flex-start;'+(r.bad?'border-color:var(--red);border-width:2px':'')+'"><input type="checkbox" data-a="sck" data-i="'+i+'" '+(r.on?'checked':'')+' style="width:24px;height:24px;margin-top:2px"><div style="flex:1"><b>'+esc(r.room)+'</b> '+(r.venue?'<span class="vn">'+esc(vl(r.venue))+'</span> ':'')+(r.dup?'<span style="color:var(--red)">入力済み（プランを上書き）</span>':'')+'<input type="text" class="scn" data-i="'+i+'" value="'+esc(r.name)+'" placeholder="名前" style="width:100%;padding:6px;margin:4px 0;border:1px solid var(--ln);border-radius:8px;background:var(--bg)"><div>'+esc(r.plans.map(p=>lbl(p.p)+' ×'+p.n).join('　'))+'</div>'+(r.why.length?'<div style="color:var(--red);font-weight:700">⚠ '+esc(r.why.join(' / '))+'</div>':'')+'</div></div>').join('')+'<div class="bar"><button data-a="x">キャンセル</button><button data-a="raw">生データ</button><button class="pri" data-a="sap">反映</button></div></div>';
+  $('#m').innerHTML='<div class="sh" style="max-height:88vh;overflow:auto"><h3>読み取り結果（'+SCAN.length+'件）</h3>'+(SCAN.some(r=>r.bad)?'<div style="background:var(--redbg);color:var(--red);border:2px solid var(--red);border-radius:10px;padding:10px;font-weight:800;margin-bottom:8px">⚠ 読み取りに失敗した項目が'+SCAN.filter(r=>r.bad).length+'件あります。赤枠の行を確認してください。</div>':'')+'<div class="note" style="margin:0 0 8px">赤枠は要確認です。名前はここで直せます。チェックした部屋だけ反映します（日付は次の画面で選びます）。プランの修正は反映後に号室をタップして行えます。</div>'+SCAN.map((r,i)=>'<div class="add" style="align-items:flex-start;'+(r.bad?'border-color:var(--red);border-width:2px':'')+'"><input type="checkbox" data-a="sck" data-i="'+i+'" '+(r.on?'checked':'')+' style="width:24px;height:24px;margin-top:2px"><div style="flex:1"><b>'+esc(r.room)+'</b> '+(r.venue?'<span class="vn">'+esc(vl(r.venue))+'</span> ':'')+(r.dup?'<span style="color:var(--red)">入力済み（プランを上書き）</span>':'')+'<input type="text" class="scn" data-i="'+i+'" value="'+esc(r.name)+'" placeholder="名前" style="width:100%;padding:6px;margin:4px 0;border:1px solid var(--ln);border-radius:8px;background:var(--bg)"><div>'+esc(r.plans.map(p=>lbl(p.p)+' ×'+p.n).join('　'))+'</div>'+(r.why.length?'<div style="color:var(--red);font-weight:700">⚠ '+esc(r.why.join(' / '))+'</div>':'')+'</div></div>').join('')+'<div class="bar"><button data-a="x">キャンセル</button><button data-a="raw">生データ</button><button class="pri" data-a="sap">反映</button></div></div>';
 }
-let ocrRaw='';
+let ocrRaw='',lastRaw=[],RG=[],RCK=[];
+function askDate(){sh('<div class="note" style="margin:0 0 8px">どの日に反映しますか？（表の日付は読み取っていません）</div><input type="date" id="pd" value="'+cur+'" style="width:100%;padding:12px;font-size:20px;border:1px solid var(--ln);border-radius:8px;background:var(--bg);margin-bottom:8px"><div class="bar"><button data-a="rv">戻る</button><button class="pri" data-a="pdok">この日に反映</button></div>')}
+function applyScan(v){cur=v;for(const r of SCAN){if(!r.on)continue;const o=day()[r.room]||{};day()[r.room]={plans:r.plans,venue:hasMeal(r)?(r.venue||o.venue||''):'',al:o.al||[],name:r.name,time:o.time||'',memo:o.memo||r.memo||'',g:o.g,started:o.started}}view='list';close();save();render()}
+function confirmRooms(a){const g={};a.forEach(x=>{const k=x.read+'>'+x.room;(g[k]=g[k]||{read:x.read,room:x.room,ids:[]}).ids.push(x.id)});RG=Object.values(g);RCK=RG.map(()=>true);
+  sh('<div class="note" style="margin:0 0 8px">号室の「|」「I」「l」「O」を数字に読み替えました。合っているか確認してください。違うものはチェックを外すと、その号室は使わずに読み直します。</div>'+RG.map((x,i)=>'<div class="add"><input type="checkbox" data-a="rck" data-i="'+i+'" checked style="width:24px;height:24px"><div style="flex:1"><b style="font-size:20px">「'+esc(x.read)+'」→ '+esc(x.room)+'</b></div></div>').join('')+'<div class="bar"><button data-a="x">キャンセル</button><button class="pri" data-a="rcf">確定</button></div>')}
 let IMG=null;
 window.onOcrStart=()=>{IMG=null;window._imgP=null;sh('<div class="note">文字を読み取り中です。数秒お待ちください。</div>')};
 window.onOcrImg=(u,ow,oh)=>{window._imgP=new Promise(res=>{const im=new Image();im.onload=()=>{try{const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);const d=x.getImageData(0,0,c.width,c.height).data,g=new Uint8Array(c.width*c.height);for(let i=0;i<g.length;i++)g[i]=(d[i*4]*3+d[i*4+1]*6+d[i*4+2])/10|0;IMG={g,w:c.width,h:c.height,s:c.width/ow,ow,oh,ok:false}}catch(e){IMG=null}res()};im.onerror=()=>{IMG=null;res()};im.src=u})};
 window.onOcrCancel=()=>close();
 window.onOcrError=m=>sh('<div class="note">読み取れませんでした。（'+esc(m||'')+'）</div><div class="bar"><button data-a="x">閉じる</button><button data-a="raw">生データ</button></div>');
-window.onOcr=j=>{(window._imgP||Promise.resolve()).then(()=>{SCAN=[];ocrRaw='';ocrParse(JSON.parse(j))}).catch(e=>window.onOcrError(e.message))};
+window.onOcr=j=>{(window._imgP||Promise.resolve()).then(()=>{SCAN=[];ocrRaw='';lastRaw=JSON.parse(j);ocrParse(lastRaw)}).catch(e=>window.onOcrError(e.message))};
 function detectOne(I,x0,x1,y0,y1,th){
   const s=I.s,cw=I.w,ch=I.h,G=I.g;
   const X0=Math.max(0,Math.round(x0*s)),X1=Math.min(cw-1,Math.round(x1*s)),Y0=Math.max(0,Math.round(y0*s)),Y1=Math.min(ch-1,Math.round(y1*s));
@@ -337,27 +344,30 @@ function buildScan(arr){
   if(!SCAN.length)throw new Error('行を読み取れませんでした');
   review();
 }
-function ocrParse(raw){
+function ocrParse(raw,opt){
+  opt=opt||{};
   const N=s=>String(s).normalize('NFKC').replace(/\s+/g,'');
-  let els=raw.map(e=>({o:N(e.t),t:N(e.t),x0:e.x0,y0:e.y0,x1:e.x1,y1:e.y1})).filter(e=>e.t);
+  let els=raw.map((e,i)=>({id:i,o:N(e.t),t:N(e.t),x0:e.x0,y0:e.y0,x1:e.x1,y1:e.y1})).filter(e=>e.t);
   if(!els.length)throw new Error('文字が見つかりませんでした');
-  els.forEach(e=>{if(e.t.length>1)e.t=e.t.replace(/^[|｜丨「」]+|[|｜丨「」]+$/g,'');e.cx=(e.x0+e.x1)/2;e.cy=(e.y0+e.y1)/2});
+  els.forEach(e=>{if(e.t.length>1){const z=e.t.replace(/^[|｜丨「」]+|[|｜丨「」]+$/g,'');if(z)e.t=z}e.cx=(e.x0+e.x1)/2;e.cy=(e.y0+e.y1)/2});
   els=els.filter(e=>e.t);
   ocrRaw='文字数: '+els.length+'\n'+els.slice().sort((p,q)=>p.cy-q.cy||p.cx-q.cx).map(e=>e.t+'@'+Math.round(e.cx)+','+Math.round(e.cy)).join('  ');
   const med=a=>{const q=[...a].sort((x,y)=>x-y);return q[Math.floor(q.length/2)]};
   const RN=t=>{const u=t.replace(/[|｜丨IlＩ「」]/g,'1').replace(/[Oo]/g,'0');return /^\d{3}$/.test(u)&&ROOMS.includes(u)?u:''};
-  const rm=els.map(e=>({e,r:RN(e.o)})).filter(x=>x.r);
+  const rm=els.map(e=>({e,r:RN(e.o)})).filter(x=>x.r&&!(opt.ex&&opt.ex.has(x.e.id)));
   if(rm.length<4)throw new Error('号室を読み取れませんでした。表全体が写るように撮り直してください');
   const xs=rm.map(x=>x.e.cx).sort((p,q)=>p-q),mid=(xs[0]+xs[xs.length-1])/2;
   const lf=rm.filter(x=>x.e.cx<mid),rt=rm.filter(x=>x.e.cx>=mid);
   if(!lf.length||!rt.length)throw new Error('表の左右の号室の列が見つかりません。表全体を撮り直してください');
   const L=med(lf.map(x=>x.e.cx)),R=med(rt.map(x=>x.e.cx)),W=R-L;
-  const pts=[],seen=new Set(),ly={};
-  for(const x of lf){if(Math.abs(x.e.cx-L)>W*.03||seen.has(x.r))continue;seen.add(x.r);ly[x.r]=x.e.cy;pts.push([ROOMS.indexOf(x.r),x.e.cy])}
+  const pts=[],seen=new Set(),ly={},used=[];
+  for(const x of lf){if(Math.abs(x.e.cx-L)>W*.03||seen.has(x.r))continue;seen.add(x.r);used.push(x);ly[x.r]=x.e.cy;pts.push([ROOMS.indexOf(x.r),x.e.cy])}
   const offs=[];for(const x of rt){if(Math.abs(x.e.cx-R)<=W*.03&&ly[x.r]!==undefined)offs.push(ly[x.r]-x.e.cy)}
   const off=offs.length?med(offs):0;
-  for(const x of rt){if(Math.abs(x.e.cx-R)>W*.03||seen.has(x.r))continue;seen.add(x.r);pts.push([ROOMS.indexOf(x.r),x.e.cy+off])}
+  for(const x of rt){if(Math.abs(x.e.cx-R)>W*.03||seen.has(x.r))continue;seen.add(x.r);used.push(x);pts.push([ROOMS.indexOf(x.r),x.e.cy+off])}
   if(pts.length<4)throw new Error('号室を4つ以上読み取れませんでした。表全体を撮り直してください');
+  const amb=used.filter(x=>/[|丨IlOo「」]/.test(x.e.o)&&!(opt.ok&&opt.ok.has(x.e.id)));
+  if(amb.length){confirmRooms(amb.map(x=>({id:x.e.id,read:x.e.o,room:x.r})));return}
   let P=pts.slice(),fa=0,fb=40;
   for(let it=0;it<3;it++){
     const n=P.length,sx=P.reduce((t,p)=>t+p[0],0),sy=P.reduce((t,p)=>t+p[1],0),sxx=P.reduce((t,p)=>t+p[0]*p[0],0),sxy=P.reduce((t,p)=>t+p[0]*p[1],0),den=n*sxx-sx*sx;
@@ -384,9 +394,6 @@ function ocrParse(raw){
     const k=ci(e.cx);if(k===14&&(e.cx-L)/W>.985)continue;
     (rows[bi].c[k]=rows[bi].c[k]||[]).push(e);
   }
-  const top=els.filter(e=>e.cy<rows[0].a.cy-pitch*1.8).sort((p,q)=>p.cx-q.cx);
-  const dm=top.map(e=>e.t).join('').match(/(20\d\d)年(\d{1,2})月(\d{1,2})日/);
-  if(dm){const d=dm[1]+'-'+pad(+dm[2])+'-'+pad(+dm[3]);if(!isNaN(new Date(d+'T00:00:00')))cur=d}
   const D=t=>/^[0-9lI|丨Oo〇]{1,2}$/.test(t)?t.replace(/[lI|丨]/g,'1').replace(/[Oo〇]/g,'0'):t;
   const PN=ALLP.filter(p=>!['2300','800','7800','ランチ','子供素泊まり','大人素泊まり'].includes(p)).sort((a,b)=>b.length-a.length);
   const VM=t=>{if(!t)return '';if(t.includes('東'))return '東';if(t.includes('南'))return '南';if(t.includes('西'))return '西';if(t.includes('中'))return '中';if(/藤|ふじ|フジ/.test(t))return '藤';if(t.includes('華'))return '華';if(/葵|癸|楽/.test(t))return '葵';if(t.includes('梅'))return '梅';if(t.includes('松'))return '松';if(/ホ|ほ/.test(t))return 'ホール';if(t.includes('220'))return '220';if(t.includes('126'))return '126';return ''};
@@ -402,10 +409,9 @@ function ocrParse(raw){
   for(const r of rows){
     const T=k=>(r.c[k]||[]).sort((p,q)=>p.cx-q.cx).map(e=>e.t).join('');
     dbg.push(r.a.t+' | '+[2,3,4,5,6,7,8,9,10,11,12,13].map(T).join(' | '));
-    const vt=T(3),pt=T(6),memo=T(14),furi=T(5);
-    let nm=T(4).replace(/様/g,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').normalize('NFC');
+    const vt=T(3),pt=T(6),memo=T(14).replace(/[●○◯◎◉☆★※△▲□■◇◆\/／|｜]/g,'').trim();
+    let nm=(T(4).replace(/様/g,'').match(/[\u4E00-\u9FFF々〆ヶ]/g)||[]).join('');
     const soft=[];
-    if(!nm&&furi){nm=furi;soft.push('名前は読み仮名で入れました')}
     let plan='';if(pt){plan=/[ス素]泊/.test(pt)?'大人素泊まり':(PN.find(p=>pt.includes(p))||'')}
     const cell=k=>{const rw=T(k);if(rw)return{t:D(rw),amb:/^[|丨Il]$/.test(rw)};const o=oneIn(k,r);if(!o)return{t:'',amb:false};if(o.unk)return{t:'',amb:false,unk:true};return{t:'1',amb:o.amb}};
     const c7=cell(7),ac=c7.t,plans=[];let note='';if(c7.amb)soft.push('「1」か「|」か判別できません（大人）');
@@ -415,14 +421,14 @@ function ocrParse(raw){
     if(!plans.length&&!pt&&!nm)continue;
     let venue='';
     if(plans.some(p=>!NO.includes(p.plan))){venue=VM(vt);if(!venue)soft.push(vt?'食事会場が読み取れません（'+vt+'）':'食事会場が読み取れません')}
-    cand.push({room:r.a.t,name:nm,venue,vnote:soft.join(' / '),memo,plans,uncertain:!!note,note,grp:T(2)});
+    cand.push({room:r.a.t,name:nm,venue,vnote:soft.join(' / '),memo,plans,uncertain:!!note,note,grp:''});
   }
-  ocrRaw=(dm?dm[0]+'\n':'')+dbg.join('\n');
+  ocrRaw=dbg.join('\n');
   if(!cand.length)throw new Error('入力のある行が見つかりません');
   buildScan(cand);
 }
 let lastD=-1;setInterval(()=>{if(!$('#m').hidden||(view!=='list'&&view!=='tm'))return;const n=Object.values(S[cur]||{}).filter(r=>ms(r)==='done').length;if(n!==lastD){lastD=n;render()}},30000);
 $('#fi').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f&&SM)scan(f)});
-document.addEventListener('input',e=>{if(e.target.classList&&e.target.classList.contains('scn'))SCAN[+e.target.dataset.i].name=e.target.value});
+document.addEventListener('input',e=>{if(e.target.classList&&e.target.classList.contains('scn')){const r=SCAN[+e.target.dataset.i];r.name=e.target.value;if(r.name.trim()){const k=r.why.indexOf('名前が読み取れません');if(k>=0){r.why.splice(k,1);r.hard=Math.max(0,r.hard-1)}}}});
 render();
 </script></body></html>
