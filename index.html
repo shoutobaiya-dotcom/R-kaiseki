@@ -100,7 +100,7 @@ const PG=[['夕食（会席）',base],['連泊（内変）',[...base.filter(x=>x
 const NO=['大人素泊まり','子供素泊まり','2300','800'];
 const lbl=p=>p==='2300'||p==='800'?'施設利用料 '+p:p==='7800'?'子供 7800':p==='ランチ'?'子供ランチ':p;
 const VN=['東','中','南','西','ホール','藤','華','葵','梅','松','220','126'];
-const vl=v=>v==='ホール'?v:v+'の間';
+const vl=v=>v;
 const AL=['えび','かに','くるみ','小麦','そば','卵','乳','落花生','あわび','いか','いくら','オレンジ','カシューナッツ','キウイ','牛肉','ごま','さけ','さば','大豆','鶏肉','バナナ','豚肉','まつたけ','もも','やまいも','りんご','ゼラチン','アーモンド'];
 const KEY='kaiseki_v1';
 let S={};try{S=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
@@ -231,10 +231,10 @@ document.addEventListener('click',e=>{
   if(a==='ts'){TS=TS===D.t?'':D.t;render();return}
   if(a==='scan'){if(window.AndroidOCR)AndroidOCR.scan();else $('#fi').click();return}
   if(a==='raw'){sh('<textarea readonly style="height:260px;font-size:13px">'+esc(ocrRaw)+'</textarea><div class="bar"><button data-a="rv">戻る</button></div>');return}
-  if(a==='rv'){review();return}
+  if(a==='rv'){if(SCAN.length)review();else close();return}
   if(a==='sck'){SCAN[+D.i].on=el.checked;return}
   if(a==='sap'){const bd=SCAN.filter(r=>r.on&&r.hard>0);if(bd.length&&!confirm('⚠ 読み取りに失敗した項目が含まれています。\n\n'+bd.map(r=>r.room+'：'+r.why.join('、')).join('\n')+'\n\nこのまま反映しますか？'))return;for(const r of SCAN){if(!r.on)continue;const o=day()[r.room]||{};day()[r.room]={plans:r.plans,venue:hasMeal(r)?(r.venue||o.venue||''):'',al:o.al||[],name:r.name,time:o.time||'',memo:o.memo||r.memo||'',g:o.g,started:o.started}}
-    const gm={};for(const r of SCAN){if(r.on&&r.grp&&!/^[\/／]*$/.test(r.grp))(gm[r.grp]=gm[r.grp]||[]).push(r.room)}
+    const gm={};for(const r of SCAN){if(!r.on||!r.plans.some(p=>!NO.includes(p.p)))continue;const k=(r.grp&&!/^[\/／]*$/.test(r.grp))?'m:'+r.grp:(r.name?'n:'+r.name:'');if(k)(gm[k]=gm[k]||[]).push(r.room)}
     for(const k in gm){const rs=gm[k];if(rs.length<2)continue;const d=day(),g='g'+Date.now().toString(36)+rs.length,v=rs.map(n=>d[n].venue).find(Boolean)||'';const al=[...new Set(rs.flatMap(n=>d[n].al||[]))],mm=[...new Set(rs.map(n=>d[n].memo||'').filter(Boolean))].join('\n');rs.forEach(n=>{d[n].g=g;if(v)d[n].venue=v;d[n].al=[...al];d[n].memo=mm})}
     close();save();render();return}
   if(a==='go'){view=D.v;if(view==='in')I=null;if(view==='cal'){cm=new Date(cur+'T00:00:00');cm.setDate(1)}}
@@ -286,10 +286,42 @@ function review(){
   $('#m').innerHTML='<div class="sh" style="max-height:88vh;overflow:auto"><h3>読み取り結果（'+SCAN.length+'件）</h3>'+(SCAN.some(r=>r.bad)?'<div style="background:var(--redbg);color:var(--red);border:2px solid var(--red);border-radius:10px;padding:10px;font-weight:800;margin-bottom:8px">⚠ 読み取りに失敗した項目が'+SCAN.filter(r=>r.bad).length+'件あります。赤枠の行を確認してください。</div>':'')+'<div class="note" style="margin:0 0 8px">赤枠は要確認です。名前はここで直せます。チェックした部屋だけ '+dl(cur)+' に反映します。プランの修正は反映後に号室をタップして行えます。</div>'+SCAN.map((r,i)=>'<div class="add" style="align-items:flex-start;'+(r.bad?'border-color:var(--red);border-width:2px':'')+'"><input type="checkbox" data-a="sck" data-i="'+i+'" '+(r.on?'checked':'')+' style="width:24px;height:24px;margin-top:2px"><div style="flex:1"><b>'+esc(r.room)+'</b> '+(r.venue?'<span class="vn">'+esc(vl(r.venue))+'</span> ':'')+(r.dup?'<span style="color:var(--red)">入力済み（プランを上書き）</span>':'')+'<input type="text" class="scn" data-i="'+i+'" value="'+esc(r.name)+'" placeholder="名前" style="width:100%;padding:6px;margin:4px 0;border:1px solid var(--ln);border-radius:8px;background:var(--bg)"><div>'+esc(r.plans.map(p=>lbl(p.p)+' ×'+p.n).join('　'))+'</div>'+(r.why.length?'<div style="color:var(--red);font-weight:700">⚠ '+esc(r.why.join(' / '))+'</div>':'')+'</div></div>').join('')+'<div class="bar"><button data-a="x">キャンセル</button><button data-a="raw">生データ</button><button class="pri" data-a="sap">反映</button></div></div>';
 }
 let ocrRaw='';
-window.onOcrStart=()=>sh('<div class="note">文字を読み取り中です。数秒お待ちください。</div>');
+let IMG=null;
+window.onOcrStart=()=>{IMG=null;window._imgP=null;sh('<div class="note">文字を読み取り中です。数秒お待ちください。</div>')};
+window.onOcrImg=(u,ow,oh)=>{window._imgP=new Promise(res=>{const im=new Image();im.onload=()=>{try{const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);const d=x.getImageData(0,0,c.width,c.height).data,g=new Uint8Array(c.width*c.height);for(let i=0;i<g.length;i++)g[i]=(d[i*4]*3+d[i*4+1]*6+d[i*4+2])/10|0;IMG={g,w:c.width,h:c.height,s:c.width/ow,ow,oh,ok:false}}catch(e){IMG=null}res()};im.onerror=()=>{IMG=null;res()};im.src=u})};
 window.onOcrCancel=()=>close();
-window.onOcrError=m=>sh('<div class="note">読み取れませんでした。（'+esc(m||'')+'）</div><div class="bar"><button data-a="x">閉じる</button></div>');
-window.onOcr=j=>{try{ocrParse(JSON.parse(j))}catch(e){window.onOcrError(e.message)}};
+window.onOcrError=m=>sh('<div class="note">読み取れませんでした。（'+esc(m||'')+'）</div><div class="bar"><button data-a="x">閉じる</button><button data-a="raw">生データ</button></div>');
+window.onOcr=j=>{(window._imgP||Promise.resolve()).then(()=>{SCAN=[];ocrRaw='';ocrParse(JSON.parse(j))}).catch(e=>window.onOcrError(e.message))};
+function detectOne(I,x0,x1,y0,y1,th){
+  const s=I.s,cw=I.w,ch=I.h,G=I.g;
+  const X0=Math.max(0,Math.round(x0*s)),X1=Math.min(cw-1,Math.round(x1*s)),Y0=Math.max(0,Math.round(y0*s)),Y1=Math.min(ch-1,Math.round(y1*s));
+  const w=X1-X0+1,h=Y1-Y0+1;if(w<6||h<6)return null;
+  const v=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)v[y*w+x]=G[(Y0+y)*cw+X0+x];
+  const q=Array.from(v).sort((a,b)=>a-b),bg=q[Math.floor(q.length*.75)],ink=q[Math.floor(q.length*.003)];
+  if(bg-ink<60)return null;
+  const thr=ink+(bg-ink)*.5,m=new Uint8Array(w*h);for(let i=0;i<v.length;i++)m[i]=v[i]<thr?1:0;
+  const lab=new Int32Array(w*h),comps=[];let id=0;
+  for(let i=0;i<w*h;i++){
+    if(!m[i]||lab[i])continue;id++;const st=[i];lab[i]=id;const pix=[];let mnx=w,mxx=0,mny=h,mxy=0;
+    while(st.length){const p=st.pop(),px=p%w,py=(p-px)/w;pix.push(p);if(px<mnx)mnx=px;if(px>mxx)mxx=px;if(py<mny)mny=py;if(py>mxy)mxy=py;
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const nx=px+dx,ny=py+dy;if(nx<0||ny<0||nx>=w||ny>=h)continue;const n=ny*w+nx;if(m[n]&&!lab[n]){lab[n]=id;st.push(n)}}}
+    comps.push({mnx,mxx,mny,mxy,pix})
+  }
+  const tp=th*s;let best=null;
+  for(const c of comps){
+    const bw=c.mxx-c.mnx+1,bh=c.mxy-c.mny+1;
+    if(c.mnx<=0||c.mny<=0||c.mxx>=w-1||c.mxy>=h-1)continue;
+    if(bh<tp*.6||bh>tp*1.6||c.pix.length<bh*1.5)continue;
+    if(!best||c.pix.length>best.pix.length)best=c;
+  }
+  if(!best)return null;
+  const bw=best.mxx-best.mnx+1,bh=best.mxy-best.mny+1,r=bw/bh;
+  if(r>.45)return{n:0,amb:true,unk:true};
+  const ext=(a,b)=>{let mx=0;for(let y=best.mny+Math.floor(bh*a);y<=best.mny+Math.floor(bh*b);y++){let lo=w,hi=-1;for(let x=best.mnx;x<=best.mxx;x++){if(lab[y*w+x]===lab[best.pix[0]]){if(x<lo)lo=x;if(x>hi)hi=x}}if(hi>=lo&&hi-lo+1>mx)mx=hi-lo+1}return mx};
+  const tw=ext(0,.3),mw=ext(.4,.65);
+  if(mw>=2&&tw>=mw*1.7)return{n:1,amb:false};
+  return{n:1,amb:true};
+}
 function buildScan(arr){
   SCAN=arr.filter(x=>x&&x.room).map(x=>{
     const room=String(x.room).trim(),ps=Array.isArray(x.plans)?x.plans:[],ok=ps.filter(p=>ALLP.includes(String(p.plan))),badp=ps.filter(p=>!ALLP.includes(String(p.plan))).map(p=>String(p.plan)),dup=!!(S[cur]||{})[room],nm=String(x.name||'').replace(/様$/,'').trim(),why=[];
@@ -307,52 +339,83 @@ function buildScan(arr){
 }
 function ocrParse(raw){
   const N=s=>String(s).normalize('NFKC').replace(/\s+/g,'');
-  const els=raw.map(e=>({t:N(e.t),x0:e.x0,y0:e.y0,x1:e.x1,y1:e.y1})).filter(e=>e.t);
+  let els=raw.map(e=>({o:N(e.t),t:N(e.t),x0:e.x0,y0:e.y0,x1:e.x1,y1:e.y1})).filter(e=>e.t);
   if(!els.length)throw new Error('文字が見つかりませんでした');
-  els.forEach(e=>{e.cx=(e.x0+e.x1)/2;e.cy=(e.y0+e.y1)/2});
+  els.forEach(e=>{if(e.t.length>1)e.t=e.t.replace(/^[|｜丨「」]+|[|｜丨「」]+$/g,'');e.cx=(e.x0+e.x1)/2;e.cy=(e.y0+e.y1)/2});
+  els=els.filter(e=>e.t);
+  ocrRaw='文字数: '+els.length+'\n'+els.slice().sort((p,q)=>p.cy-q.cy||p.cx-q.cx).map(e=>e.t+'@'+Math.round(e.cx)+','+Math.round(e.cy)).join('  ');
   const med=a=>{const q=[...a].sort((x,y)=>x-y);return q[Math.floor(q.length/2)]};
-  const rm=els.filter(e=>/^\d{3}$/.test(e.t)&&ROOMS.includes(e.t));
-  if(rm.length<4)throw new Error('号室が見つかりません。表全体が写るように撮り直してください');
-  const xs=rm.map(e=>e.cx).sort((a,b)=>a-b),mid=(xs[0]+xs[xs.length-1])/2;
-  const lf=rm.filter(e=>e.cx<mid),rt=rm.filter(e=>e.cx>=mid);
+  const RN=t=>{const u=t.replace(/[|｜丨IlＩ「」]/g,'1').replace(/[Oo]/g,'0');return /^\d{3}$/.test(u)&&ROOMS.includes(u)?u:''};
+  const rm=els.map(e=>({e,r:RN(e.o)})).filter(x=>x.r);
+  if(rm.length<4)throw new Error('号室を読み取れませんでした。表全体が写るように撮り直してください');
+  const xs=rm.map(x=>x.e.cx).sort((p,q)=>p-q),mid=(xs[0]+xs[xs.length-1])/2;
+  const lf=rm.filter(x=>x.e.cx<mid),rt=rm.filter(x=>x.e.cx>=mid);
   if(!lf.length||!rt.length)throw new Error('表の左右の号室の列が見つかりません。表全体を撮り直してください');
-  const L0=med(lf.map(e=>e.cx)),R=med(rt.map(e=>e.cx)),W0=R-L0;
-  const seen=new Set(),anc=lf.filter(e=>Math.abs(e.cx-L0)<W0*.03&&!seen.has(e.t)&&seen.add(e.t)).sort((a,b)=>a.cy-b.cy);
-  if(anc.length<3)throw new Error('号室の行が足りません。表全体を撮り直してください');
-  const L=med(anc.map(e=>e.cx)),W=R-L;
-  const ps=[];for(let i=1;i<anc.length;i++)ps.push(anc[i].cy-anc[i-1].cy);
-  const mn=Math.min(...ps),pitch=med(ps.filter(x=>x<mn*1.6))||40;
+  const L=med(lf.map(x=>x.e.cx)),R=med(rt.map(x=>x.e.cx)),W=R-L;
+  const pts=[],seen=new Set(),ly={};
+  for(const x of lf){if(Math.abs(x.e.cx-L)>W*.03||seen.has(x.r))continue;seen.add(x.r);ly[x.r]=x.e.cy;pts.push([ROOMS.indexOf(x.r),x.e.cy])}
+  const offs=[];for(const x of rt){if(Math.abs(x.e.cx-R)<=W*.03&&ly[x.r]!==undefined)offs.push(ly[x.r]-x.e.cy)}
+  const off=offs.length?med(offs):0;
+  for(const x of rt){if(Math.abs(x.e.cx-R)>W*.03||seen.has(x.r))continue;seen.add(x.r);pts.push([ROOMS.indexOf(x.r),x.e.cy+off])}
+  if(pts.length<4)throw new Error('号室を4つ以上読み取れませんでした。表全体を撮り直してください');
+  let P=pts.slice(),fa=0,fb=40;
+  for(let it=0;it<3;it++){
+    const n=P.length,sx=P.reduce((t,p)=>t+p[0],0),sy=P.reduce((t,p)=>t+p[1],0),sxx=P.reduce((t,p)=>t+p[0]*p[0],0),sxy=P.reduce((t,p)=>t+p[0]*p[1],0),den=n*sxx-sx*sx;
+    fb=den?(n*sxy-sx*sy)/den:40;fa=(sy-fb*sx)/n;
+    const res=pts.map(p=>Math.abs(p[1]-(fa+fb*p[0]))),lim=Math.max(med(res)*3,fb*.35),Q=pts.filter((p,i)=>res[i]<=lim);
+    if(Q.length<4)break;P=Q;
+  }
+  const good=P.slice().sort((p,q)=>p[0]-q[0]).map(p=>[p[0],p[1]-(fa+fb*p[0])]);
+  const pred=i=>{let r=0;if(i<=good[0][0])r=good[0][1];else if(i>=good[good.length-1][0])r=good[good.length-1][1];else{for(let k=1;k<good.length;k++){if(i<=good[k][0]){const g0=good[k-1],g1=good[k];r=g0[1]+(g1[1]-g0[1])*(i-g0[0])/(g1[0]-g0[0]);break}}}return fa+fb*i+r};
+  const pitch=Math.abs(fb)||40;
+  const rows=ROOMS.map((room,i)=>({a:{t:room,cy:pred(i)},c:{}}));
   const BD=[.018,.044,.073,.138,.261,.321,.442,.476,.508,.538,.568,.597,.625,.653];
-  const ci=x=>{const r=(x-L)/W;let k=0;while(k<BD.length&&r>=BD[k])k++;return k};
+  const ci=x=>{const q=(x-L)/W;let k=0;while(k<BD.length&&q>=BD[k])k++;return k};
   const CP={8:'7800',9:'ランチ',10:'ランチ',11:'子供素泊まり',12:'2300',13:'800'};
-  const rows=anc.map(a=>({a,c:{}}));
+  const els2=[];
   for(const e of els){
-    if(anc.includes(e))continue;
+    const q=(e.cx-L)/W;
+    if(/^\d{2,}$/.test(e.t)&&q>=.44&&q<.66&&(e.x1-e.x0)>.04*W){const n=e.t.length,w=(e.x1-e.x0)/n;for(let j=0;j<n;j++)els2.push({t:e.t[j],cx:e.x0+(j+.5)*w,cy:e.cy})}
+    else els2.push(e);
+  }
+  for(const e of els2){
     let bi=-1,bd=1e9;rows.forEach((r,i)=>{const d=Math.abs(e.cy-r.a.cy);if(d<bd){bd=d;bi=i}});
     if(bi<0||bd>pitch*.5)continue;
-    let k=ci(e.cx);if(k===14&&(e.cx-L)/W>.985)continue;
+    const k=ci(e.cx);if(k===14&&(e.cx-L)/W>.985)continue;
     (rows[bi].c[k]=rows[bi].c[k]||[]).push(e);
   }
-  const top=els.filter(e=>e.cy<anc[0].cy-pitch*1.8).sort((p,q)=>p.cx-q.cx);
+  const top=els.filter(e=>e.cy<rows[0].a.cy-pitch*1.8).sort((p,q)=>p.cx-q.cx);
   const dm=top.map(e=>e.t).join('').match(/(20\d\d)年(\d{1,2})月(\d{1,2})日/);
   if(dm){const d=dm[1]+'-'+pad(+dm[2])+'-'+pad(+dm[3]);if(!isNaN(new Date(d+'T00:00:00')))cur=d}
   const D=t=>/^[0-9lI|丨Oo〇]{1,2}$/.test(t)?t.replace(/[lI|丨]/g,'1').replace(/[Oo〇]/g,'0'):t;
   const PN=ALLP.filter(p=>!['2300','800','7800','ランチ','子供素泊まり','大人素泊まり'].includes(p)).sort((a,b)=>b.length-a.length);
   const VM=t=>{if(!t)return '';if(t.includes('東'))return '東';if(t.includes('南'))return '南';if(t.includes('西'))return '西';if(t.includes('中'))return '中';if(/藤|ふじ|フジ/.test(t))return '藤';if(t.includes('華'))return '華';if(/葵|癸|楽/.test(t))return '葵';if(t.includes('梅'))return '梅';if(t.includes('松'))return '松';if(/ホ|ほ/.test(t))return 'ホール';if(t.includes('220'))return '220';if(t.includes('126'))return '126';return ''};
+  if(IMG){const mx=Math.max(...els.map(e=>e.x1)),my=Math.max(...els.map(e=>e.y1));IMG.ok=mx<=IMG.ow*1.02&&my<=IMG.oh*1.02&&mx>IMG.ow*.5&&my>IMG.oh*.5}
+  const CN={7:'大人',8:'7800',9:'ランチ',10:'ランチ',11:'子ス泊',12:'2300',13:'800'};
+  const oneIn=(k,r)=>{
+    if(!IMG||!IMG.ok)return null;
+    const ys=[4,6,7].flatMap(j=>(r.c[j]||[]).map(e=>e.cy)),ry=ys.length?med(ys):r.a.cy;
+    const xa=L+BD[k-1]*W,xb=L+BD[k]*W,mg=(xb-xa)*.18;
+    return detectOne(IMG,xa+mg,xb-mg,ry-pitch*.36,ry+pitch*.36,pitch*.5);
+  };
   const cand=[],dbg=[];
   for(const r of rows){
     const T=k=>(r.c[k]||[]).sort((p,q)=>p.cx-q.cx).map(e=>e.t).join('');
-    dbg.push(r.a.t+' | '+[2,3,4,6,7,8,9,10,11,12,13].map(T).join(' | '));
-    const vt=T(3),nm=T(4).replace(/様/g,''),pt=T(6),memo=T(14);
+    dbg.push(r.a.t+' | '+[2,3,4,5,6,7,8,9,10,11,12,13].map(T).join(' | '));
+    const vt=T(3),pt=T(6),memo=T(14),furi=T(5);
+    let nm=T(4).replace(/様/g,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').normalize('NFC');
+    const soft=[];
+    if(!nm&&furi){nm=furi;soft.push('名前は読み仮名で入れました')}
     let plan='';if(pt){plan=/[ス素]泊/.test(pt)?'大人素泊まり':(PN.find(p=>pt.includes(p))||'')}
-    const ac=D(T(7)),plans=[];let note='';
+    const cell=k=>{const rw=T(k);if(rw)return{t:D(rw),amb:/^[|丨Il]$/.test(rw)};const o=oneIn(k,r);if(!o)return{t:'',amb:false};if(o.unk)return{t:'',amb:false,unk:true};return{t:'1',amb:o.amb}};
+    const c7=cell(7),ac=c7.t,plans=[];let note='';if(c7.amb)soft.push('「1」か「|」か判別できません（大人）');
     if(plan){const n=/^\d{1,2}$/.test(ac)?+ac:0;plans.push({plan,count:n||1});if(!n)note='大人の人数が読み取れません'}
     else if(pt)note='プランが読み取れません（'+pt+'）';
-    for(const k of [8,9,10,11,12,13]){const t=D(T(k));if(!t)continue;if(/^\d{1,2}$/.test(t)&&+t>0)plans.push({plan:CP[k],count:+t});else note=note||'数字が読み取れません（'+CP[k]+'：'+t+'）'}
+    for(const k of [8,9,10,11,12,13]){const c=cell(k);if(c.unk){soft.push('数字が読み取れません（'+CN[k]+'）');continue}const t=c.t;if(!t)continue;if(/^\d{1,2}$/.test(t)&&+t>0){plans.push({plan:CP[k],count:+t});if(c.amb)soft.push('「1」か「|」か判別できません（'+CN[k]+'）')}else note=note||'数字が読み取れません（'+CN[k]+'：'+t+'）'}
     if(!plans.length&&!pt&&!nm)continue;
-    let venue='',vnote='';
-    if(plans.some(p=>!NO.includes(p.plan))){venue=VM(vt);if(!venue)vnote=vt?'食事会場が読み取れません（'+vt+'）':'食事会場が読み取れません'}
-    cand.push({room:r.a.t,name:nm,venue,vnote,memo,plans,uncertain:!!note,note,grp:T(2)});
+    let venue='';
+    if(plans.some(p=>!NO.includes(p.plan))){venue=VM(vt);if(!venue)soft.push(vt?'食事会場が読み取れません（'+vt+'）':'食事会場が読み取れません')}
+    cand.push({room:r.a.t,name:nm,venue,vnote:soft.join(' / '),memo,plans,uncertain:!!note,note,grp:T(2)});
   }
   ocrRaw=(dm?dm[0]+'\n':'')+dbg.join('\n');
   if(!cand.length)throw new Error('入力のある行が見つかりません');
