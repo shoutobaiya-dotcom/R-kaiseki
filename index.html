@@ -123,11 +123,12 @@ function cmpv(d){
       const r=d[no];
       if(!r)return '<div class="cr em" data-a="edit" data-r="'+no+'"><b>'+no+'</b><span class="cn">空</span></div>';
       const s=ms(r),m=hasMeal(r);
-      return '<div class="cr '+s+'" data-a="edit" data-r="'+no+'"><b>'+no+'</b><span class="cn">'+(r.name?esc(r.name.replace(/様$/,''))+'様':'-')+'</span><span class="cp">'+esc(r.plans.map(p=>p.p+'×'+p.n).join(' '))+'</span>'+((r.al&&r.al.length)?'<span style="color:var(--red);font-weight:800">⚠</span>':'')+(r.memo?'<span>📝</span>':'')+'<span class="cv">'+(m&&r.venue?esc(r.venue):'')+'</span><span class="ctm">'+(m?(r.time||'--:--'):'')+'</span></div>';
+      return '<div class="cr '+s+'" data-a="edit" data-r="'+no+'"><b>'+no+'</b><span class="cn">'+(r.name?esc(r.name.replace(/様$/,''))+'様':'-')+'</span><span class="cp">'+esc(r.plans.map(p=>p.p+'×'+p.n).join(' '))+'</span>'+((r.al&&r.al.length)?'<span style="color:var(--red);font-weight:800">⚠</span>':'')+(r.g?'<span>🔗</span>':'')+(r.memo?'<span>📝</span>':'')+'<span class="cv">'+(m&&r.venue?esc(r.venue):'')+'</span><span class="ctm">'+(m?(r.time||'--:--'):'')+'</span></div>';
     }).join('')+'</div>';
   }
   return h;
 }
+function lk(no,r){if(!hasMeal(r))return '';const d=S[cur]||{},m=r.g?Object.keys(d).filter(n=>n!==no&&d[n].g===r.g).sort():[];return '<div class="mm" data-a="lnk" data-r="'+no+'">'+(m.length?'🔗 同グループ: '+m.join('・'):'🔗 部屋を紐付け')+'</div>'}
 function ms(r){if(!hasMeal(r))return '';if(r.time){const t=new Date(cur+'T'+r.time+':00');if(Date.now()>=t.getTime()+7200000)return 'done'}return r.started?'eat':''}
 function list(){
   const d=S[cur]||{},tot={};let all=0;
@@ -138,15 +139,19 @@ function list(){
   if(SM||window.AndroidOCR)h+='<button class="pri" data-a="scan" style="width:100%;margin-bottom:10px">📷 一覧表を撮影して読み取る</button>';
   h+='<div class="sum">'+Object.entries(tot).map(([p,n])=>'<span>'+esc(lbl(p))+' '+n+'名</span>').join('')+(all?'<span class="t">合計 '+all+'名</span>':'<span>まだ入力がありません。「入力」から追加できます</span>')+'</div>';
   if(CMP)return h+cmpv(d);
+  const MG={},byG={};for(const n of ROOMS){const x=d[n];if(x&&x.g)(byG[x.g]=byG[x.g]||[]).push(n)}
+  for(const g in byG){const q=byG[g];if(q.length>1&&q.every(n=>d[n].name&&d[n].name===d[q[0]].name))MG[g]=q}
   for(const [b,c,rooms] of BL){
     h+='<h2 style="--c:var('+c+')">'+b+'</h2>';
     for(const no of rooms){
       const r=d[no],st='style="--c:var('+c+')"';
       if(!r){h+='<div class="card empty" '+st+' data-a="edit" data-r="'+no+'"><b>'+no+'</b><span>空</span></div>';continue}
+      if(r.g&&MG[r.g]&&MG[r.g][0]!==no)continue;
+      const rs=(r.g&&MG[r.g])||[no],pls=Object.values(rs.reduce((a,n)=>{for(const p of d[n].plans){a[p.p]=a[p.p]||{p:p.p,n:0};a[p.p].n+=p.n}return a},{}));
       const m=hasMeal(r);
-      const s2=ms(r);h+='<div class="card '+s2+'" '+st+'><div class="hd"><span class="rn" data-a="edit" data-r="'+no+'">'+no+'</span>'+(m&&r.venue?'<span class="vn">'+esc(vl(r.venue))+'</span>':'')+(s2?'<span class="bd '+s2+'">'+(s2==='done'?'食事済':'食事中')+'</span>':'')+(m?'<span class="tm" data-a="time" data-r="'+no+'">'+(r.time||'--:--')+'</span>':'<span class="tm" style="border:0;color:var(--sub);font-size:15px">食事なし</span>')+'</div>'
+      const s2=ms(r);h+='<div class="card '+s2+'" '+st+'><div class="hd">'+rs.map(n=>'<span class="rn" '+(rs.length>1?'style="font-size:20px;min-width:0" ':'')+'data-a="edit" data-r="'+n+'">'+n+'</span>').join('<span style="color:var(--sub)">・</span>')+(m&&r.venue?'<span class="vn">'+esc(vl(r.venue))+'</span>':'')+(s2?'<span class="bd '+s2+'">'+(s2==='done'?'食事済':'食事中')+'</span>':'')+(m?'<span class="tm" data-a="time" data-r="'+no+'">'+(r.time||'--:--')+'</span>':'<span class="tm" style="border:0;color:var(--sub);font-size:15px">食事なし</span>')+'</div>'
       +'<div class="nm" data-a="name" data-r="'+no+'">'+(r.name?esc(r.name.replace(/様$/,''))+' 様':'-')+'</div>'
-      +'<div class="pl">'+r.plans.map(p=>'<span class="'+(NO.includes(p.p)?'no':'')+'">'+esc(lbl(p.p))+' ×'+p.n+'</span>').join('')+'</div>'
+      +lk(no,r)+'<div class="pl">'+pls.map(p=>'<span class="'+(NO.includes(p.p)?'no':'')+'">'+esc(lbl(p.p))+' ×'+p.n+'</span>').join('')+'</div>'
       +((r.al&&r.al.length)?'<div class="al">'+r.al.map(a=>'<span>⚠ '+esc(a)+'</span>').join('')+'</div>':'')
       +'<div class="mm" data-a="memo" data-r="'+no+'">'+(r.memo?esc(r.memo):'メモを追加')+'</div>'+(m&&s2!=='done'?'<button data-a="eat" data-r="'+no+'" class="'+(r.started?'':'pri')+'" style="width:100%;margin-top:6px;padding:12px">'+(r.started?'食事中（タップで取消）':'食事開始')+'</button>':'')+'</div>';
     }
@@ -213,13 +218,25 @@ document.addEventListener('click',e=>{
   if(a==='x')return close();
   if(a==='ok'){if(okf)okf();close();save();render();return}
   if(a==='cmp'){CMP=!CMP;render();return}
-  if(a==='eat'){const x=S[cur][r];if(x.started)delete x.started;else x.started=Date.now();save();render();return}
+  if(a==='eat'){const x=S[cur][r];if(x.started)delete x.started;else x.started=Date.now();syncGrp(r,['started']);save();render();return}
+  if(a==='lk'){el.classList.toggle('on');return}
+  if(a==='lnk'){const d=S[cur],x=d[r],sel=new Set(Object.keys(d).filter(n=>n!==r&&x.g&&d[n].g===x.g)),opts=Object.keys(d).filter(n=>n!==r&&hasMeal(d[n])).sort();
+    return modal(r+'号室　部屋の紐付け','<div class="note" style="margin:0 0 10px">同じグループの部屋を選びます。食事会場・開始時間・食事中が、まとめて同じになります。</div><div class="chips">'+(opts.length?opts.map(n=>'<button class="chip '+(sel.has(n)?'on':'')+'" data-a="lk" data-r="'+n+'">'+n+'</button>').join(''):'<span class="note">ほかに入力済みの会席の部屋がありません</span>')+'</div>',()=>{
+      const mem=[...document.querySelectorAll('#m .chip.on')].map(b=>b.dataset.r);
+      if(x.g)Object.keys(d).filter(n=>d[n].g===x.g).forEach(n=>{delete d[n].g});
+      if(mem.length){const g='g'+Date.now().toString(36),all=[r,...mem];all.forEach(n=>{if(d[n])d[n].g=g});
+        const src=(x.venue||x.time)?x:(mem.map(n=>d[n]).find(y=>y&&(y.venue||y.time))||x);
+        all.forEach(n=>{const y=d[n];if(!y||y===src)return;if(src.venue)y.venue=src.venue;if(src.time)y.time=src.time;if(src.started)y.started=src.started;else delete y.started});const al=[...new Set(all.flatMap(n=>d[n]?(d[n].al||[]):[]))],mm=[...new Set(all.map(n=>d[n]?(d[n].memo||''):'').filter(Boolean))].join('\n');all.forEach(n=>{if(d[n]){d[n].al=[...al];d[n].memo=mm}})}
+    })}
   if(a==='ts'){TS=TS===D.t?'':D.t;render();return}
   if(a==='scan'){if(window.AndroidOCR)AndroidOCR.scan();else $('#fi').click();return}
   if(a==='raw'){sh('<textarea readonly style="height:260px;font-size:13px">'+esc(ocrRaw)+'</textarea><div class="bar"><button data-a="rv">戻る</button></div>');return}
   if(a==='rv'){review();return}
   if(a==='sck'){SCAN[+D.i].on=el.checked;return}
-  if(a==='sap'){const bd=SCAN.filter(r=>r.on&&r.bad);if(bd.length&&!confirm('⚠ 読み取りに失敗した項目が含まれています。\n\n'+bd.map(r=>r.room+'：'+r.why.join('、')).join('\n')+'\n\nこのまま反映しますか？'))return;for(const r of SCAN){if(!r.on)continue;const o=day()[r.room]||{};day()[r.room]={plans:r.plans,venue:hasMeal(r)?(r.venue||o.venue||''):'',al:o.al||[],name:r.name,time:o.time||'',memo:o.memo||''}}close();save();render();return}
+  if(a==='sap'){const bd=SCAN.filter(r=>r.on&&r.hard>0);if(bd.length&&!confirm('⚠ 読み取りに失敗した項目が含まれています。\n\n'+bd.map(r=>r.room+'：'+r.why.join('、')).join('\n')+'\n\nこのまま反映しますか？'))return;for(const r of SCAN){if(!r.on)continue;const o=day()[r.room]||{};day()[r.room]={plans:r.plans,venue:hasMeal(r)?(r.venue||o.venue||''):'',al:o.al||[],name:r.name,time:o.time||'',memo:o.memo||r.memo||'',g:o.g,started:o.started}}
+    const gm={};for(const r of SCAN){if(r.on&&r.grp&&!/^[\/／]*$/.test(r.grp))(gm[r.grp]=gm[r.grp]||[]).push(r.room)}
+    for(const k in gm){const rs=gm[k];if(rs.length<2)continue;const d=day(),g='g'+Date.now().toString(36)+rs.length,v=rs.map(n=>d[n].venue).find(Boolean)||'';const al=[...new Set(rs.flatMap(n=>d[n].al||[]))],mm=[...new Set(rs.map(n=>d[n].memo||'').filter(Boolean))].join('\n');rs.forEach(n=>{d[n].g=g;if(v)d[n].venue=v;d[n].al=[...al];d[n].memo=mm})}
+    close();save();render();return}
   if(a==='go'){view=D.v;if(view==='in')I=null;if(view==='cal'){cm=new Date(cur+'T00:00:00');cm.setDate(1)}}
   else if(a==='d'){cur=shift(cur,+D.n)}
   else if(a==='td'){cur=today}
@@ -235,14 +252,16 @@ document.addEventListener('click',e=>{
   else if(a==='alg'){const i=I.al.indexOf(D.v);i<0?I.al.push(D.v):I.al.splice(i,1)}
   else if(a==='fin'){return fin()}
   else if(a==='delroom'){if(confirm(I.room+'号室の入力を削除しますか？')){delete day()[I.room];I=null;save()}}
-  else if(a==='name'){const x=S[cur][r];return modal(r+'号室　お名前','<input type="text" id="mi" value="'+esc((x.name||'').replace(/様$/,''))+'" placeholder="例：谷本"><div class="note">「様」は自動で付きます</div>',()=>{x.name=$('#mi').value.trim()},()=>setTimeout(()=>$('#mi').focus(),50))}
-  else if(a==='memo'){const x=S[cur][r];return modal(r+'号室　メモ','<textarea id="mi" placeholder="例：ケーキ注文有 22時にお届け">'+esc(x.memo||'')+'</textarea>',()=>{x.memo=$('#mi').value.trim()},()=>setTimeout(()=>$('#mi').focus(),50))}
-  else if(a==='time'){const x=S[cur][r],[h0,m0]=(x.time||'17:30').split(':');return modal(r+'号室　食事開始時間','<div class="tw"><div class="wrap"><div class="wheel" id="wh"></div></div>：<div class="wrap"><div class="wheel" id="wm"></div></div></div>',()=>{x.time=wval($('#wh'))+':'+wval($('#wm'))},()=>{wheel($('#wh'),Array.from({length:14},(_,i)=>pad(i+10)),h0);wheel($('#wm'),Array.from({length:12},(_,i)=>pad(i*5)),m0)})}
+  else if(a==='name'){const x=S[cur][r];return modal(r+'号室　お名前','<input type="text" id="mi" value="'+esc((x.name||'').replace(/様$/,''))+'" placeholder="例：谷本"><div class="note">「様」は自動で付きます</div>',()=>{const nv=$('#mi').value.trim(),old=x.name;x.name=nv;if(x.g&&old){const d=S[cur];Object.keys(d).forEach(n=>{if(d[n]!==x&&d[n].g===x.g&&d[n].name===old)d[n].name=nv})}},()=>setTimeout(()=>$('#mi').focus(),50))}
+  else if(a==='memo'){const x=S[cur][r];return modal(r+'号室　メモ','<textarea id="mi" placeholder="例：ケーキ注文有 22時にお届け">'+esc(x.memo||'')+'</textarea>',()=>{x.memo=$('#mi').value.trim();syncGrp(r,['memo'])},()=>setTimeout(()=>$('#mi').focus(),50))}
+  else if(a==='time'){const x=S[cur][r],[h0,m0]=(x.time||'17:30').split(':');return modal(r+'号室　食事開始時間','<div class="tw"><div class="wrap"><div class="wheel" id="wh"></div></div>：<div class="wrap"><div class="wheel" id="wm"></div></div></div>',()=>{x.time=wval($('#wh'))+':'+wval($('#wm'));syncGrp(r,['time'])},()=>{wheel($('#wh'),Array.from({length:14},(_,i)=>pad(i+10)),h0);wheel($('#wm'),Array.from({length:12},(_,i)=>pad(i*5)),m0)})}
   save();render();
 });
+function syncGrp(room,fields){const d=day(),x=d[room];if(!x||!x.g)return;for(const n of Object.keys(d)){const y=d[n];if(n!==room&&y.g===x.g){for(const f of fields){if(x[f]===undefined)delete y[f];else y[f]=x[f]}}}}
 function fin(){
   const o=(S[cur]||{})[I.room]||{};
-  day()[I.room]={plans:I.plans,venue:I.plans.every(p=>NO.includes(p.p))?'':I.venue,al:I.plans.every(p=>NO.includes(p.p))?[]:I.al,name:o.name||'',time:o.time||'',memo:o.memo||''};
+  day()[I.room]={plans:I.plans,venue:I.plans.every(p=>NO.includes(p.p))?'':I.venue,al:I.plans.every(p=>NO.includes(p.p))?[]:I.al,name:o.name||'',time:o.time||'',memo:o.memo||'',g:o.g,started:o.started};
+  {const z=day()[I.room];if(z.venue)syncGrp(I.room,['venue']);if(hasMeal(z))syncGrp(I.room,['al'])}
   I=null;view='list';save();render();
 }
 const ALLP=PG.flatMap(g=>g[1]),ROOMS=BL.flatMap(b=>b[2]);
@@ -279,8 +298,9 @@ function buildScan(arr){
     if(badp.length)why.push('不明なプラン: '+badp.join('、'));
     if(!nm)why.push('名前が読み取れません');
     if(x.uncertain===true)why.push(x.note||'読み取りに自信がありません');
+    const hard=why.length;if(x.vnote)why.push(x.vnote);
     const bad=why.length>0;
-    return{why,room,name:nm,venue:VN.includes(String(x.venue||'').trim())?String(x.venue).trim():'',plans:Object.values(ok.reduce((a,p)=>{const k=String(p.plan);a[k]=a[k]||{p:k,n:0};a[k].n+=Math.max(1,parseInt(p.count)||1);return a},{})),badp,dup,bad,on:!bad&&!dup};
+    return{why,room,name:nm,venue:VN.includes(String(x.venue||'').trim())?String(x.venue).trim():'',plans:Object.values(ok.reduce((a,p)=>{const k=String(p.plan);a[k]=a[k]||{p:k,n:0};a[k].n+=Math.max(1,parseInt(p.count)||1);return a},{})),badp,dup,bad,hard,memo:String(x.memo||''),grp:String(x.grp||''),on:hard===0&&!dup};
   });
   if(!SCAN.length)throw new Error('行を読み取れませんでした');
   review();
@@ -290,51 +310,52 @@ function ocrParse(raw){
   const els=raw.map(e=>({t:N(e.t),x0:e.x0,y0:e.y0,x1:e.x1,y1:e.y1})).filter(e=>e.t);
   if(!els.length)throw new Error('文字が見つかりませんでした');
   els.forEach(e=>{e.cx=(e.x0+e.x1)/2;e.cy=(e.y0+e.y1)/2});
-  const hs=els.map(e=>e.y1-e.y0).sort((a,b)=>a-b),mh=hs[Math.floor(hs.length/2)]||20;
-  els.sort((a,b)=>a.cy-b.cy);
-  const rows=[];
-  for(const e of els){const r=rows[rows.length-1];if(r&&Math.abs(e.cy-r.cy)<mh*.6){r.e.push(e);r.cy=r.e.reduce((s,x)=>s+x.cy,0)/r.e.length}else rows.push({cy:e.cy,e:[e]})}
-  rows.forEach(r=>r.e.sort((a,b)=>a.x0-b.x0));
-  ocrRaw=rows.map(r=>r.e.map(e=>e.t).join(' | ')).join('\n');
-  const cells=r=>{const o=[];for(const e of r.e){const c=o[o.length-1];if(c&&e.x0-c.x1<mh*.5){c.t+=e.t;c.x1=e.x1;c.cx=(c.x0+c.x1)/2}else o.push({t:e.t,x0:e.x0,x1:e.x1,cx:e.cx})}return o};
-  const HL=t=>t.includes('7800')?'7800':/ランチ|プレート/.test(t)?'ランチ':t.includes('2300')?'2300':t==='800'?'800':/子ス泊|子素泊/.test(t)?'子供素泊まり':null;
-  let hi=-1,H=[];
-  rows.forEach((r,i)=>{if(hi>=0)return;const h=[...r.e,...cells(r)].map(e=>({l:HL(e.t),cx:e.cx})).filter(x=>x.l);if(new Set(h.map(x=>x.l)).size>=2){hi=i;H=h}});
-  H=H.filter((x,i)=>!H.slice(0,i).some(y=>y.l===x.l&&Math.abs(y.cx-x.cx)<mh*3));
-  const PN=ALLP.filter(p=>!['2300','800','7800','ランチ','子供素泊まり','大人素泊まり'].includes(p)).sort((a,b)=>b.length-a.length);
-  const hx=H.map(x=>x.cx).sort((a,b)=>a-b),minH=hx.length?hx[0]:1e9,sp=hx.length>1?(hx[hx.length-1]-hx[0])/(hx.length-1):mh*4,tol=Math.max(mh*2,sp*.6);
+  const med=a=>{const q=[...a].sort((x,y)=>x-y);return q[Math.floor(q.length/2)]};
+  const rm=els.filter(e=>/^\d{3}$/.test(e.t)&&ROOMS.includes(e.t));
+  if(rm.length<4)throw new Error('号室が見つかりません。表全体が写るように撮り直してください');
+  const xs=rm.map(e=>e.cx).sort((a,b)=>a-b),mid=(xs[0]+xs[xs.length-1])/2;
+  const lf=rm.filter(e=>e.cx<mid),rt=rm.filter(e=>e.cx>=mid);
+  if(!lf.length||!rt.length)throw new Error('表の左右の号室の列が見つかりません。表全体を撮り直してください');
+  const L0=med(lf.map(e=>e.cx)),R=med(rt.map(e=>e.cx)),W0=R-L0;
+  const seen=new Set(),anc=lf.filter(e=>Math.abs(e.cx-L0)<W0*.03&&!seen.has(e.t)&&seen.add(e.t)).sort((a,b)=>a.cy-b.cy);
+  if(anc.length<3)throw new Error('号室の行が足りません。表全体を撮り直してください');
+  const L=med(anc.map(e=>e.cx)),W=R-L;
+  const ps=[];for(let i=1;i<anc.length;i++)ps.push(anc[i].cy-anc[i-1].cy);
+  const mn=Math.min(...ps),pitch=med(ps.filter(x=>x<mn*1.6))||40;
+  const BD=[.018,.044,.073,.138,.261,.321,.442,.476,.508,.538,.568,.597,.625,.653];
+  const ci=x=>{const r=(x-L)/W;let k=0;while(k<BD.length&&r>=BD[k])k++;return k};
+  const CP={8:'7800',9:'ランチ',10:'ランチ',11:'子供素泊まり',12:'2300',13:'800'};
+  const rows=anc.map(a=>({a,c:{}}));
+  for(const e of els){
+    if(anc.includes(e))continue;
+    let bi=-1,bd=1e9;rows.forEach((r,i)=>{const d=Math.abs(e.cy-r.a.cy);if(d<bd){bd=d;bi=i}});
+    if(bi<0||bd>pitch*.5)continue;
+    let k=ci(e.cx);if(k===14&&(e.cx-L)/W>.985)continue;
+    (rows[bi].c[k]=rows[bi].c[k]||[]).push(e);
+  }
+  const top=els.filter(e=>e.cy<anc[0].cy-pitch*1.8).sort((p,q)=>p.cx-q.cx);
+  const dm=top.map(e=>e.t).join('').match(/(20\d\d)年(\d{1,2})月(\d{1,2})日/);
+  if(dm){const d=dm[1]+'-'+pad(+dm[2])+'-'+pad(+dm[3]);if(!isNaN(new Date(d+'T00:00:00')))cur=d}
   const D=t=>/^[0-9lI|丨Oo〇]{1,2}$/.test(t)?t.replace(/[lI|丨]/g,'1').replace(/[Oo〇]/g,'0'):t;
-  const cand=[];
-  rows.forEach((r,i)=>{
-    if(i<=hi)return;
-    const cs=cells(r);let ri=-1,room='',rest='';
-    for(let k=0;k<cs.length&&ri<0;k++){const m=cs[k].t.match(/^(\d{3})(.*)$/);if(m&&ROOMS.includes(m[1])){ri=k;room=m[1];rest=m[2]}}
-    if(ri<0)return;
-    const items=[];if(rest)items.push({t:rest,cx:cs[ri].cx,x1:cs[ri].x1});cs.slice(ri+1).forEach(c=>items.push(c));
-    let pi=-1,plan='',pre='',post='';
-    for(let k=0;k<items.length&&pi<0;k++){
-      const t=items[k].t,sm=t.match(/[ス素]泊(まり)?/);
-      const p=sm?'大人素泊まり':PN.find(x=>t.includes(x));
-      if(p){pi=k;plan=p;const idx=sm?sm.index:t.indexOf(p),len=sm?sm[0].length:p.length;pre=t.slice(0,idx);post=t.slice(idx+len)}
-    }
-    const nm=(pi<0?(items[0]?items[0].t:''):items.slice(0,pi).map(x=>x.t).join('')+pre).replace(/様/g,'');
-    let cnt=0,note='';const used=new Set();
-    const pm=post.match(/(\d{1,2})/);
-    if(pm)cnt=+pm[1];
-    else if(pi>=0){for(let k=pi+1;k<items.length;k++){const t=D(items[k].t);if(/^\d{1,2}$/.test(t)&&items[k].cx<minH-mh*.5){cnt=+t;used.add(k);break}}}
-    const plans=[];
-    if(pi>=0){plans.push({plan,count:cnt||1});if(!cnt)note='大人の人数が読み取れません'}
-    if(!H.length)note=note||'列見出し（7800など）が見つかりません';
-    items.forEach((c,k)=>{
-      if(k<=pi||used.has(k)||!H.length)return;
-      const t=D(c.t);if(!/^\d{1,2}$/.test(t)||+t<1)return;
-      let b=null,bd=1e9;for(const h of H){const d=Math.abs(h.cx-c.cx);if(d<bd){bd=d;b=h}}
-      if(b&&bd<tol)plans.push({plan:b.l,count:+t});else note=note||'列の位置が合わない数字があります（'+t+'）';
-    });
-    let venue='';for(const c of cs){const t=c.t.replace(/の間$/,'');if(c!==cs[ri]&&VN.includes(t)){venue=t;break}}
-    cand.push({room,name:nm,venue,plans,uncertain:!!note||pi<0,note:pi<0?'大人プランが読み取れません（'+items.map(x=>x.t).join(' ')+'）':note});
-  });
-  if(!cand.length)throw new Error('号室の行が見つかりません。表全体が写るように撮り直してください');
+  const PN=ALLP.filter(p=>!['2300','800','7800','ランチ','子供素泊まり','大人素泊まり'].includes(p)).sort((a,b)=>b.length-a.length);
+  const VM=t=>{if(!t)return '';if(t.includes('東'))return '東';if(t.includes('南'))return '南';if(t.includes('西'))return '西';if(t.includes('中'))return '中';if(/藤|ふじ|フジ/.test(t))return '藤';if(t.includes('華'))return '華';if(/葵|癸|楽/.test(t))return '葵';if(t.includes('梅'))return '梅';if(t.includes('松'))return '松';if(/ホ|ほ/.test(t))return 'ホール';if(t.includes('220'))return '220';if(t.includes('126'))return '126';return ''};
+  const cand=[],dbg=[];
+  for(const r of rows){
+    const T=k=>(r.c[k]||[]).sort((p,q)=>p.cx-q.cx).map(e=>e.t).join('');
+    dbg.push(r.a.t+' | '+[2,3,4,6,7,8,9,10,11,12,13].map(T).join(' | '));
+    const vt=T(3),nm=T(4).replace(/様/g,''),pt=T(6),memo=T(14);
+    let plan='';if(pt){plan=/[ス素]泊/.test(pt)?'大人素泊まり':(PN.find(p=>pt.includes(p))||'')}
+    const ac=D(T(7)),plans=[];let note='';
+    if(plan){const n=/^\d{1,2}$/.test(ac)?+ac:0;plans.push({plan,count:n||1});if(!n)note='大人の人数が読み取れません'}
+    else if(pt)note='プランが読み取れません（'+pt+'）';
+    for(const k of [8,9,10,11,12,13]){const t=D(T(k));if(!t)continue;if(/^\d{1,2}$/.test(t)&&+t>0)plans.push({plan:CP[k],count:+t});else note=note||'数字が読み取れません（'+CP[k]+'：'+t+'）'}
+    if(!plans.length&&!pt&&!nm)continue;
+    let venue='',vnote='';
+    if(plans.some(p=>!NO.includes(p.plan))){venue=VM(vt);if(!venue)vnote=vt?'食事会場が読み取れません（'+vt+'）':'食事会場が読み取れません'}
+    cand.push({room:r.a.t,name:nm,venue,vnote,memo,plans,uncertain:!!note,note,grp:T(2)});
+  }
+  ocrRaw=(dm?dm[0]+'\n':'')+dbg.join('\n');
+  if(!cand.length)throw new Error('入力のある行が見つかりません');
   buildScan(cand);
 }
 let lastD=-1;setInterval(()=>{if(!$('#m').hidden||(view!=='list'&&view!=='tm'))return;const n=Object.values(S[cur]||{}).filter(r=>ms(r)==='done').length;if(n!==lastD){lastD=n;render()}},30000);
